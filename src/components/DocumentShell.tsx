@@ -1,5 +1,4 @@
-import type { Metadata } from "next";
-import "./globals.css";
+import "@/app/globals.css";
 import '@/assets/highlight.css';
 import '@fontsource/roboto/100.css';
 import '@fontsource/roboto/300.css';
@@ -11,26 +10,19 @@ import { AppRouterCacheProvider } from '@mui/material-nextjs/v15-appRouter';
 import { ThemeProvider } from "@mui/material";
 import theme from "@/utils/theme";
 import InitColorSchemeScript from "@mui/material/InitColorSchemeScript";
-import { ANALYTICS_CONFIG, SITE_CONFIG } from "@/config";
+import { ANALYTICS_CONFIG } from "@/config";
 import { GlobalStateProvider } from "@/components/GlobalState";
 import { GoogleAnalytics } from '@next/third-parties/google'
 
-export const metadata: Metadata = {
-  metadataBase: new URL(`${SITE_CONFIG.origin}${SITE_CONFIG.basePath}/`),
-  title: SITE_CONFIG.title,
-  description: SITE_CONFIG.description,
-  icons: {
-    icon: `${SITE_CONFIG.basePath}/favicon.svg`,
-  }
-};
-
-export default function RootLayout({
+export default function DocumentShell({
+  lang,
   children,
 }: Readonly<{
+  lang: string;
   children: React.ReactNode;
 }>) {
   return (
-    <html suppressHydrationWarning>
+    <html lang={lang} suppressHydrationWarning>
       <body>
         <AppRouterCacheProvider>
           <ThemeProvider theme={theme}>
@@ -40,11 +32,8 @@ export default function RootLayout({
             </GlobalStateProvider>
           </ThemeProvider>
         </AppRouterCacheProvider>
+        {process.env.NODE_ENV !== 'development' && <GoogleAnalytics gaId={ANALYTICS_CONFIG.google}/>}
       </body>
-      {
-        process.env.NODE_ENV === 'development' ? <></> : 
-        <GoogleAnalytics gaId={ANALYTICS_CONFIG.google}/>
-      }
     </html>
   );
 }

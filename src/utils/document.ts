@@ -44,6 +44,15 @@ export async function content(lang:string, category:string, chapter?:string, doc
     }
 }
 
+export async function existingContent(...segments: Parameters<typeof content>) {
+    try {
+        return await content(...segments);
+    } catch (error) {
+        if ((error as NodeJS.ErrnoException).code === 'ENOENT') return undefined;
+        throw error;
+    }
+}
+
 // 获取上一个分类
 export async function prevCategory(lang:string, category:string) {
     const categories_ = await categories(lang);

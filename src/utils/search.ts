@@ -27,27 +27,27 @@ function extractMarkdownHeadings(content: string) {
 }
 
 // 解析并生成 doc 节点
-async function parseDoc(lang:string, category:string, chapter?:string, doc?:string) {
-    const markdown = await content(lang, category, chapter, doc);
-    const headings = extractMarkdownHeadings(markdown);
-
+async function parseDoc(lang:string, category:string, chapter:string, doc:string, includeHeadings:boolean) {
     const node:SearchNode = {
-        text: '',
-        title: title(doc??''),
-        url: path.join('/document', lang, category, chapter??"", doc??""),
-        children: [],
+        title: title(doc),
+        url: path.join('/document', lang, category, chapter, doc),
     }
 
+    if (!includeHeadings) return node;
+
+    const headings = extractMarkdownHeadings(await content(lang, category, chapter, doc));
+    node.text = '';
+    node.children = [];
     for (const heading of headings) {
         if (heading.level === 1) {
-            node.children?.push({
+            node.children.push({
                 text: heading.title,
-                url: path.join('/document', lang, category, chapter??"", doc??""),
+                url: node.url,
             })
         } else {
-            node.children?.push({
+            node.children.push({
                 text: heading.title,
-                url: path.join('/document', lang, category, chapter??"", doc??"") + "#" + await anchorHash(heading.title),
+                url: node.url + "#" + await anchorHash(heading.title),
             })
         }
     }
@@ -56,7 +56,7 @@ async function parseDoc(lang:string, category:string, chapter?:string, doc?:stri
 }
 
 // 解析并生成 chapter 节点
-async function paerseChapter(lang:string, category:string, chapter:string) {
+async function parseChapter(lang:string, category:string, chapter:string, includeHeadings:boolean) {
     const childrens = await docs(lang, category, chapter);
     const node:SearchNode = {
         text: '',
@@ -66,14 +66,14 @@ async function paerseChapter(lang:string, category:string, chapter:string) {
     }
 
     for (const child of childrens) {
-        node.children?.push(await parseDoc(lang, category, chapter, child));
+        node.children?.push(await parseDoc(lang, category, chapter, child, includeHeadings));
     }
 
     return node;
 }
 
 // 解析并生成 category 节点
-async function paerseCategory(lang:string, category:string) {
+async function parseCategory(lang:string, category:string, includeHeadings:boolean) {
     const childrens = await chapters(lang, category);
     const node:SearchNode = {
         text: '',
@@ -83,14 +83,14 @@ async function paerseCategory(lang:string, category:string) {
     }
 
     for (const child of childrens) {
-        node.children?.push(await paerseChapter(lang, category, child));
+        node.children?.push(await parseChapter(lang, category, child, includeHeadings));
     }
 
     return node;
 }
 
 // 解析并生成 language 节点
-async function parseLanguage(lang:string) {
+async function parseLanguage(lang:string, includeHeadings:boolean) {
     const childrens = await categories(lang);
     const node:SearchNode = {
         text: '',
@@ -100,16 +100,16 @@ async function parseLanguage(lang:string) {
     }
 
     for (const child of childrens) {
-        node.children?.push(await paerseCategory(lang, child));
+        node.children?.push(await parseCategory(lang, child, includeHeadings));
     }
 
     return node;
 }
 
 // 生成根节点
-export async function searchTree(lang?:string) {
+export async function searchTree(lang?:string, { includeHeadings = true } = {}) {
     if (lang) {
-        return parseLanguage(lang);
+        return parseLanguage(lang, includeHeadings);
     }
 
     const childrens = await languages();
@@ -120,7 +120,7 @@ export async function searchTree(lang?:string) {
     }
 
     for (const child of childrens) {
-        node.children?.push(await parseLanguage(child));
+        node.children?.push(await parseLanguage(child, includeHeadings));
     }
 
     return node;

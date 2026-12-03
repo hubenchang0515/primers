@@ -2,8 +2,8 @@ import { Content } from "@/components/Content";
 import JsonLd from "@/components/JsonLd";
 import MainPage from "@/components/MainPage";
 import Pagination from "@/components/Pagination";
-import { SITE_CONFIG } from "@/config";
-import { categories, chapters, content, docs, languages, title, prevDoc, nextDoc, text } from "@/utils/document";
+import { documentBreadcrumbs, documentMetadata, indexableDocument, noindex, siteUrl } from "@/utils/seo";
+import { categories, chapters, docs, existingContent, title, prevDoc, nextDoc } from "@/utils/document";
 import { docState } from "@/utils/git";
 import { Paper } from "@mui/material";
 import { Metadata } from "next";
@@ -17,76 +17,58 @@ export interface PageParams {
 }
 
 // 生成静态页面路径
-export async function generateStaticParams() {
-    const paramsList:PageParams[] = []
-    for (const lang of await languages()) {
-        for (const category of await categories(lang)) {
-            for (const chapter of await chapters(lang, category)) {
-                for (const doc of await docs(lang, category, chapter)) {
-                    if (process.env.NODE_ENV === 'development') {
-                        paramsList.push({
-                            lang: encodeURIComponent(lang),
-                            category: encodeURIComponent(category),
-                            chapter: encodeURIComponent(chapter),
-                            doc: encodeURIComponent(doc),
-                        });
-                    } else {
-                        paramsList.push({
-                            lang: lang,
-                            category: category,
-                            chapter: chapter,
-                            doc: doc,
-                        });
-                    }
-                }
+export async function generateStaticParams({ params }: { params: Pick<PageParams, 'lang'> }) {
+    const lang = decodeURIComponent(params.lang);
+    const paths: Omit<PageParams, 'lang'>[] = [];
+    for (const category of await categories(lang)) {
+        for (const chapter of await chapters(lang, category)) {
+            for (const doc of await docs(lang, category, chapter)) {
+                paths.push({ category, chapter, doc });
             }
         }
     }
-    return paramsList;
+    return paths;
 }
 
 // 生成元数据
 export async function generateMetadata({params}:{params:Promise<PageParams>}): Promise<Metadata> {
-    const path = (await params);
-    const markdown = await content(decodeURIComponent(path.lang), decodeURIComponent(path.category), decodeURIComponent(path.chapter), decodeURIComponent(path.doc));
-    const canonical = SITE_CONFIG.origin + SITE_CONFIG.basePath + `/document/${decodeURIComponent(path.lang)}/${decodeURIComponent(path.category)}/${decodeURIComponent(path.chapter)}/${decodeURIComponent(path.doc)}`;
-    
-    return {
-        title: `${title(decodeURIComponent(path.category))} ${title(decodeURIComponent(path.chapter))} ${title(decodeURIComponent(path.doc))} - ${SITE_CONFIG.title}`,
-        description: text(markdown).substring(0, 150),
-        robots: "index, follow",
-        icons: {
-            icon: `${SITE_CONFIG.basePath}/favicon.svg`,
-        },
-        alternates: {
-            canonical: canonical,
-        },
-        
-    };
+    const path = await params;
+    const lang = decodeURIComponent(path.lang);
+    const category = decodeURIComponent(path.category);
+    const chapter = decodeURIComponent(path.chapter);
+    const doc = decodeURIComponent(path.doc);
+    const markdown = await existingContent(lang, category, chapter, doc);
+    if (markdown === undefined) return { robots: noindex };
+    return documentMetadata(markdown, lang, category, chapter, doc);
 }
 
 // 生成页面
 export default async function DocPage({params}:{params:Promise<PageParams>}) {
-    const path = (await params.catch(notFound));
-    const markdown = await content(decodeURIComponent(path.lang), decodeURIComponent(path.category), decodeURIComponent(path.chapter), decodeURIComponent(path.doc)).catch(notFound);
-    const state = await docState(decodeURIComponent(path.lang), decodeURIComponent(path.category), decodeURIComponent(path.chapter), decodeURIComponent(path.doc));
-    const prev = await prevDoc(decodeURIComponent(path.lang), decodeURIComponent(path.category), decodeURIComponent(path.chapter), decodeURIComponent(path.doc));
-    const next = await nextDoc(decodeURIComponent(path.lang), decodeURIComponent(path.category), decodeURIComponent(path.chapter), decodeURIComponent(path.doc));
+    const path = await params;
+    const lang = decodeURIComponent(path.lang);
+    const category = decodeURIComponent(path.category);
+    const chapter = decodeURIComponent(path.chapter);
+    const doc = decodeURIComponent(path.doc);
+    const markdown = await existingContent(lang, category, chapter, doc);
+    if (markdown === undefined) notFound();
+    const state = await docState(lang, category, chapter, doc);
+    const prev = await prevDoc(lang, category, chapter, doc);
+    const next = await nextDoc(lang, category, chapter, doc);
 
-    const titleItems = (await categories(decodeURIComponent(path.lang))).filter(item=>!item.endsWith('.hide')).map((item) => {
+    const titleItems = (await categories(lang)).filter(item=>!item.endsWith('.hide')).map((item) => {
         return {
             name: item,
             label: title(item),
             url: `/document/${path.lang}/${item}`,
         }
     })
-    const currentTitle = titleItems.findIndex(item=>item.name === decodeURIComponent(path.category));
+    const currentTitle = titleItems.findIndex(item=>item.name === category);
 
-    const sideGroups = await Promise.all(((await chapters(decodeURIComponent(path.lang), decodeURIComponent(path.category))).filter(item=>!item.endsWith('.hide')).map(async (chapter) => {
+    const sideGroups = await Promise.all(((await chapters(lang, category)).filter(item=>!item.endsWith('.hide')).map(async (chapter) => {
         return {
             name: chapter,
             label: title(chapter),
-            items: (await docs(decodeURIComponent(path.lang), decodeURIComponent(path.category), decodeURIComponent(chapter))).filter(item=>!item.endsWith('.hide')).map((doc) => {
+            items: (await docs(lang, category, chapter)).filter(item=>!item.endsWith('.hide')).map((doc) => {
                 return {
                     name: doc,
                     label: title(doc),
@@ -95,44 +77,17 @@ export default async function DocPage({params}:{params:Promise<PageParams>}) {
             }),
         };
     })));
-    const selectedSideGroup = sideGroups.findIndex(chapter=>chapter.name === decodeURIComponent(path.chapter));
-    const selectedDoc = selectedSideGroup >= 0 && selectedSideGroup < sideGroups.length ? sideGroups[selectedSideGroup].items?.findIndex(item=>item.name === decodeURIComponent(path.doc)) : undefined;
-
-    const breadcrumb = {
-        "@context": "https://schema.org",
-        "@type": "BreadcrumbList",
-        "itemListElement": [
-            {
-                "@type": "ListItem",
-                "position": 1,
-                "name": "Home",
-                "item": `${SITE_CONFIG.origin}${SITE_CONFIG.basePath}`
-            },
-
-            {
-                "@type": "ListItem",
-                "position": 2,
-                "name": title(decodeURIComponent(path.category)),
-                "item": `${SITE_CONFIG.origin}${SITE_CONFIG.basePath}/document/${path.lang}/${path.category}`
-            },
-
-            {
-                "@type": "ListItem",
-                "position": 3,
-                "name": title(decodeURIComponent(path.chapter)) + '/' + title(decodeURIComponent(path.doc)),
-                "item": `${SITE_CONFIG.origin}${SITE_CONFIG.basePath}/document/${path.lang}/${path.category}/${path.chapter}/${path.doc}`
-            }
-        ]
-    }
+    const selectedSideGroup = sideGroups.findIndex(group=>group.name === chapter);
+    const selectedDoc = selectedSideGroup >= 0 && selectedSideGroup < sideGroups.length ? sideGroups[selectedSideGroup].items?.findIndex(item=>item.name === doc) : undefined;
 
     return (
-        <MainPage lang={path.lang} depth={3} titleItems={titleItems} currentTitle={currentTitle} sideGroups={sideGroups} selectedSideGroup={selectedSideGroup} selectedDoc={selectedDoc}>
-            <JsonLd json={breadcrumb}/>
-            <Pagination lang={path.lang} prev={prev} next={next} sx={{display:{xs:'none', md:'block'}}}/>
+        <MainPage lang={lang} depth={3} titleItems={titleItems} currentTitle={currentTitle} sideGroups={sideGroups} selectedSideGroup={selectedSideGroup} selectedDoc={selectedDoc}>
+            {indexableDocument(lang, category) && <JsonLd json={documentBreadcrumbs(lang, category, chapter, doc)}/>}
+            <Pagination lang={lang} prev={prev} next={next} sx={{display:{xs:'none', md:'block'}}}/>
             <Paper sx={{padding:'1rem'}}>
-                <Content content={markdown} state={state} lang={path.lang} url={`${SITE_CONFIG.origin}${SITE_CONFIG.basePath}/document/${path.lang}/${path.category}/${path.chapter}/${path.doc}`}/>
+                <Content content={markdown} state={state} lang={lang} url={siteUrl('document', lang, category, chapter, doc)}/>
             </Paper>
-            <Pagination lang={path.lang} prev={prev} next={next}/>
+            <Pagination lang={lang} prev={prev} next={next}/>
         </MainPage>
     )
 }

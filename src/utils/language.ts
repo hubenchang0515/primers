@@ -1,5 +1,5 @@
 export function wrapLang(lang?:string) {
-    if (lang === undefined) {
+    if (!lang) {
         return "en";
     }
 

@@ -1,7 +1,8 @@
 import MainPage from "@/components/MainPage";
 import { TitleBarItem } from "@/components/TitleBar";
 import { SITE_CONFIG } from "@/config";
-import { categories, languages, title } from "@/utils/document";
+import { categories, title } from "@/utils/document";
+import { noindex } from "@/utils/seo";
 import { Metadata } from "next";
 import Search from "@/components/Search";
 import { searchTree } from "@/utils/search";
@@ -11,31 +12,13 @@ export interface PageParams {
     lang:string;        // 语言： 例如 中文（zh）、英文（en）
 }
 
-// 生成静态页面路径
-export async function generateStaticParams() {
-    const paramsList:PageParams[] = []
-    for (const lang of await languages()) {
-        paramsList.push({
-            lang: lang,
-        });
-    }
-    return paramsList;
-}
-
 // 生成元数据
 export async function generateMetadata({params}:{params:Promise<PageParams>}): Promise<Metadata> {
-    const path = (await params);
-    const canonical = SITE_CONFIG.origin + SITE_CONFIG.basePath + `/document/${decodeURIComponent(path.lang)}`;
-    
+    const { lang } = await params;
+
     return {
-        title: SITE_CONFIG.title,
-        robots: "noindex, follow",
-        icons: {
-            icon: `${SITE_CONFIG.basePath}/favicon.svg`,
-        },
-        alternates: {
-            canonical: canonical,
-        }
+        title: `${lang === 'zh' ? '搜索文档' : 'Search Documentation'} | ${SITE_CONFIG.title}`,
+        robots: noindex,
     };
 }
 
