@@ -82,7 +82,7 @@ export default function TitleBar(props:TitleBarProps) {
                             color="inherit"
                             aria-label="search"
                             LinkComponent={Link}
-                            href={`/document/${props.lang}/search`}
+                            href={`/document/${props.lang ?? 'en'}/search`}
                         >
                             <SearchIcon/>
                         </IconButton>

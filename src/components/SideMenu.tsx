@@ -223,7 +223,7 @@ export default function SideMenu(props:SideMenuProps) {
                                 <Collapse in={props.expanded && settingsExpanded} timeout="auto" onEntered={()=>scroll('bottom')}>
                                     <List disablePadding>
                                         <ListItem disablePadding>
-                                            <ListItemButton sx={{ pl: 4 }} LinkComponent={Link} href={`/document/${props.lang}/search`}>
+                                            <ListItemButton sx={{ pl: 4 }} LinkComponent={Link} href={`/document/${props.lang ?? 'en'}/search`}>
                                                 <ListItemIcon>
                                                     <SearchIcon/>
                                                 </ListItemIcon>

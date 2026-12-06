@@ -12,11 +12,12 @@ export interface SearchBoxProps {
 
 
 export default function SearchBox(props:SearchBoxProps) {
-    const i18n = new I18n(props.lang);
+    const lang = props.lang ?? 'en';
+    const i18n = new I18n(lang);
     return (
         <Paper
             component="form"
-            action={`${SITE_CONFIG.basePath}/document/${props.lang}/search`}
+            action={`${SITE_CONFIG.basePath}/document/${lang}/search`}
             sx={{ display: 'flex', alignItems: 'center'}}
             elevation={props.elevation}
             square
