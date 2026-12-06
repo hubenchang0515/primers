@@ -138,7 +138,10 @@ export default function Search(props:SearchProps) {
                                                 <ListItem disablePadding key={index}>
                                                     <ListItemButton LinkComponent={Link} href={item.url}>
                                                         <ListItemText
-                                                            sx={{'& mark': {bgcolor:'transparent', color:'secondary.main', fontWeight:'bold'}}}
+                                                            sx={{
+                                                                overflowWrap: 'anywhere',
+                                                                '& mark': {bgcolor:'transparent', color:'secondary.main', fontWeight:'bold'},
+                                                            }}
                                                             primary={item.title.map((part, index) =>
                                                                 part.highlighted ? <mark key={index}>{part.text}</mark> : part.text
                                                             )}
