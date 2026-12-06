@@ -21,6 +21,52 @@ export interface SearchProps {
     root: SearchNode,
 }
 
+interface TitlePart {
+    text: string;
+    highlighted: boolean;
+}
+
+interface SearchResult {
+    url: string;
+    title: TitlePart[];
+}
+
+function matchTitle(title: string, words: string[]): TitlePart[] | undefined {
+    const compact = title.replace(/\s/g, '');
+    const normalized = compact.toLocaleLowerCase();
+    if (!words.every(word => normalized.includes(word))) return;
+
+    const matches = new Uint8Array(normalized.length);
+    for (const word of words) {
+        let index = normalized.indexOf(word);
+        while (index !== -1) {
+            matches.fill(1, index, index + word.length);
+            index = normalized.indexOf(word, index + 1);
+        }
+    }
+
+    const parts: TitlePart[] = [];
+    let compactOffset = 0;
+    let normalizedOffset = 0;
+    for (const character of title) {
+        if (!/\s/.test(character)) compactOffset += character.length;
+
+        // Lowercasing can change the number of code units for a character.
+        const end = compact.length === normalized.length
+            ? compactOffset
+            : compact.slice(0, compactOffset).toLocaleLowerCase().length;
+        const highlighted = matches.subarray(normalizedOffset, end).includes(1);
+        const previous = parts[parts.length - 1];
+        if (previous?.highlighted === highlighted) {
+            previous.text += character;
+        } else {
+            parts.push({ text: character, highlighted });
+        }
+        normalizedOffset = end;
+    }
+    return parts;
+}
+
 // 搜索
 export function search(node:SearchNode, callback:(node:SearchNode)=>void) {
     callback(node);
@@ -38,24 +84,20 @@ export default function Search(props:SearchProps) {
     const text = searchParams.get('text')?.trim();
     const query = encodeURIComponent(`${text ?? ''} site:${SITE_CONFIG.origin}${SITE_CONFIG.basePath}`);
     const [waiting, setWaiting] = useState(true);
-    const [results, setResults] = useState<SearchNode[]>([]);
+    const [results, setResults] = useState<SearchResult[]>([]);
 
     useEffect(() => {
         setWaiting(true);
-        const results:SearchNode[] = [];
-        search(props.root, (node)=>{
-            if (!text) return;
-
+        const results: SearchResult[] = [];
+        if (text) {
             const words = text.toLocaleLowerCase().split(/\s+/);
-            const content = node.text?.replace(/\s/g,"").toLocaleLowerCase();
-            for (const word of words) {
-                if (!content?.includes(word)) {
-                    return;
-                }
-            }
-            
-            results.push(node);
-        });
+            search(props.root, node => {
+                if (!node.text) return;
+
+                const title = matchTitle(node.text, words);
+                if (title) results.push({ url: node.url, title });
+            });
+        }
         setResults(results);
         setWaiting(false);
     }, [props.root, text]);
@@ -95,7 +137,13 @@ export default function Search(props:SearchProps) {
                                             return (
                                                 <ListItem disablePadding key={index}>
                                                     <ListItemButton LinkComponent={Link} href={item.url}>
-                                                        <ListItemText primary={item.text} secondary={item.url}/>
+                                                        <ListItemText
+                                                            sx={{'& mark': {bgcolor:'transparent', color:'secondary.main', fontWeight:'bold'}}}
+                                                            primary={item.title.map((part, index) =>
+                                                                part.highlighted ? <mark key={index}>{part.text}</mark> : part.text
+                                                            )}
+                                                            secondary={item.url}
+                                                        />
                                                     </ListItemButton>
                                                 </ListItem>
                                             )
